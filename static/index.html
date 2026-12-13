@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keenetic AmneziaWG Provisioner</title>
+<style>
+  :root{
+    --bg:#0f172a; --card:#1e293b; --card2:#172033; --border:#334155;
+    --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --accent2:#0ea5e9;
+    --ok:#22c55e; --err:#ef4444; --warn:#f59e0b; --btn:#2563eb;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+       background:linear-gradient(160deg,#0b1220,#0f172a 60%);color:var(--text);min-height:100vh}
+  header{padding:20px 28px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  header h1{font-size:19px;margin:0;font-weight:650}
+  header .sub{color:var(--muted);font-size:13px}
+  .badge{margin-left:auto;font-size:12px;color:var(--muted);border:1px solid var(--border);padding:4px 10px;border-radius:20px}
+  .wrap{max-width:1180px;margin:0 auto;padding:22px 18px 60px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px 18px 20px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .card h2{font-size:15px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
+  .card .hint{color:var(--muted);font-size:12px;margin:0 0 14px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+  .row.one{grid-template-columns:1fr}
+  .row.three{grid-template-columns:1fr 1fr 1fr}
+  label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}
+  input,select{background:var(--card2);border:1px solid var(--border);color:var(--text);
+       border-radius:9px;padding:9px 11px;font-size:13px;outline:none;width:100%}
+  input:focus,select:focus{border-color:var(--accent)}
+  button{background:var(--btn);border:0;color:#fff;border-radius:9px;padding:10px 16px;
+       font-size:13px;font-weight:600;cursor:pointer;transition:.15s}
+  button:hover{filter:brightness(1.1)} button:disabled{opacity:.5;cursor:not-allowed}
+  button.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
+  button.ok{background:#16a34a} button.err{background:#dc2626}
+  button.sm{padding:7px 12px;font-size:12px}
+  .actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:6px}
+  .items{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+  .item{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:11px 13px;
+        display:flex;flex-direction:column;gap:4px;font-size:13px}
+  .item .top{display:flex;align-items:center;gap:8px}
+  .item .name{font-weight:600}
+  .item .meta{color:var(--muted);font-size:12px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);display:inline-block}
+  .dot.ok{background:var(--ok)} .dot.err{background:var(--err)} .dot.wait{background:var(--warn)}
+  .link{color:var(--accent);text-decoration:none;font-size:12px} .link:hover{text-decoration:underline}
+  .pill{font-size:11px;border:1px solid var(--border);border-radius:20px;padding:2px 9px;color:var(--muted)}
+  pre.log{background:#0a0f1a;border:1px solid var(--border);border-radius:10px;padding:12px;
+     font-size:12px;line-height:1.5;color:#cbd5e1;max-height:340px;overflow:auto;white-space:pre-wrap;margin:10px 0 0}
+  .toast{position:fixed;right:18px;bottom:18px;background:var(--card);border:1px solid var(--border);
+     border-left:4px solid var(--accent);padding:12px 16px;border-radius:10px;font-size:13px;
+     max-width:360px;box-shadow:0 10px 30px rgba(0,0,0,.4);opacity:0;transform:translateY(10px);transition:.2s}
+  .toast.show{opacity:1;transform:translateY(0)}
+  .toast.ok{border-left-color:var(--ok)} .toast.err{border-left-color:var(--err)}
+  .checklist{display:flex;flex-direction:column;gap:6px;background:var(--card2);border:1px solid var(--border);
+       border-radius:9px;padding:10px;max-height:150px;overflow:auto}
+  .checklist label{flex-direction:row;align-items:center;gap:8px;color:var(--text);font-size:13px}
+  .checklist input{width:auto}
+  .spacer{height:6px}
+  .tag{font-size:11px;background:#0b3a5e;color:#7dd3fc;padding:2px 8px;border-radius:20px;margin-left:6px}
+  .section-title{font-size:13px;color:var(--muted);margin:22px 0 10px;text-transform:uppercase;letter-spacing:.04em}
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡️ Keenetic AmneziaWG Provisioner</h1>
+  <span class="sub">Веб-инструмент: подключение роутеров Keenetic к AmneziaWG-серверу</span>
+  <span class="badge" id="statusBadge">…</span>
+</header>
+
+<div class="wrap">
+
+  <!-- СЕРВЕРЫ -->
+  <div class="grid">
+    <div class="card">
+      <h2>① VPN-серверы <span class="tag">SSH</span></h2>
+      <p class="hint">VPS с AmneziaWG. Нажмите <b>«🚀 Развернуть VPN»</b>, чтобы установить VPN на чистый сервер «с нуля» (Docker → образ → контейнер → ключи). Повторный запуск безопасен.</p>
+      <div class="row">
+        <label>Название <input id="s_name" placeholder="VPS France"></label>
+        <label>IP / хост <input id="s_host" placeholder="203.0.113.10">
+      </div>
+      <div class="row three">
+        <label>SSH порт <input id="s_port" value="22"></label>
+        <label>Пользователь <input id="s_user" value="root"></label>
+        <label>Пароль <input id="s_pass" type="password"></label>
+      </div>
+      <div class="row three">
+        <label>Контейнер <input id="s_container" value="amnezia-awg"></label>
+        <label>UDP порт <input id="s_udp" value="51820"></label>
+        <label>Подсеть <input id="s_subnet" value="10.8.1.0/24"></label>
+      </div>
+      <div class="actions">
+        <button onclick="addServer()">Добавить сервер</button>
+        <button class="ghost" onclick="importEnv()">Импорт из .env</button>
+      </div>
+      <div class="items" id="serversList"></div>
+    </div>
+
+    <!-- РОУТЕРЫ -->
+    <div class="card">
+      <h2>② Роутеры Keenetic <span class="tag">HTTP RCI / Telnet</span></h2>
+      <p class="hint">Транспорт по умолчанию — <b>HTTP RCI</b> (веб-порт 80/443, работает без Telnet-клиента). Telnet — как запасной.</p>
+      <div class="row">
+        <label>Название <input id="r_name" placeholder="Офис-Москва"></label>
+        <label>IP роутера <input id="r_ip" placeholder="192.168.1.1"></label>
+      </div>
+      <div class="row three">
+        <label>Логин <input id="r_user" value="admin"></label>
+        <label>Пароль <input id="r_pass" type="password"></label>
+        <label>Транспорт
+          <select id="r_transport">
+            <option value="auto">auto (HTTP, затем Telnet)</option>
+            <option value="http">HTTP RCI (веб-порт)</option>
+            <option value="telnet">Telnet (порт 23)</option>
+          </select>
+        </label>
+      </div>
+      <div class="row three">
+        <label>Веб-порт <input id="r_webport" value="80"></label>
+        <label>Схема
+          <select id="r_scheme"><option value="http">http</option><option value="https">https</option></select>
+        </label>
+        <label>Telnet порт <input id="r_telnet" value="23"></label>
+      </div>
+      <div class="actions">
+        <button onclick="addRouter()">Добавить роутер</button>
+      </div>
+      <div class="items" id="routersList"></div>
+    </div>
+  </div>
+
+  <!-- ПРОВИЖИНИНГ -->
+  <div class="section-title">③ Развернуть подключение на роутере</div>
+  <div class="card">
+    <div class="grid" style="gap:18px">
+      <div>
+        <div class="row one">
+          <label>Сервер <select id="p_server"></select></label>
+        </div>
+        <div class="row one">
+          <label>Роутер <select id="p_router"></select></label>
+        </div>
+        <div class="row">
+          <label>Интерфейс
+            <select id="p_iface"><option value="">— авто (свободный WireguardN) —</option></select>
+          </label>
+          <label>MTU <input id="p_mtu" value="1376"></label>
+        </div>
+        <div class="row">
+          <label>DNS в конфиге клиента <input id="p_dns" value="1.1.1.1, 8.8.8.8"></label>
+          <label>AllowedIPs <input id="p_allowed" value="0.0.0.0/0"></label>
+        </div>
+      </div>
+      <div>
+        <label style="margin-bottom:6px">DNS-маршруты для привязки к интерфейсу
+          <span style="color:var(--muted);font-weight:400">(обнаруживаются автоматически)</span></label>
+        <div class="checklist" id="dnsGroups"><span class="meta" style="color:var(--muted);font-size:12px">Выберите роутер — группы подтянутся</span></div>
+        <div id="wgWarn" style="display:none;margin-top:10px;background:#4c1d1d;border:1px solid #ef4444;border-radius:9px;padding:10px;font-size:12px;color:#fecaca;line-height:1.5"></div>
+        <div class="spacer"></div>
+        <div class="actions">
+          <button id="provBtn" onclick="provision()">⚡ Развернуть подключение</button>
+          <button class="ghost" onclick="refreshRouterInterfaces()">↻ Обновить данные роутера</button>
+        </div>
+        <p class="hint" style="margin-top:8px">Перед изменениями автоматически снимается резервная копия конфигурации роутера.</p>
+      </div>
+    </div>
+    <pre class="log" id="provLog" style="display:none"></pre>
+  </div>
+
+  <!-- КОНФИГИ И БЭКАПЫ -->
+  <div class="grid" style="margin-top:18px">
+    <div class="card">
+      <h2>📄 Клиентские конфиги</h2>
+      <p class="hint">Отдельный .conf для каждого роутера. Содержит приватные ключи — храните конфиденциально.</p>
+      <div class="items" id="configsList"></div>
+    </div>
+    <div class="card">
+      <h2>💾 Резервные копии роутеров</h2>
+      <p class="hint">Полный running-config, снятый до изменений. Используется для отката.</p>
+      <div class="items" id="backupsList"></div>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let STATE = {servers:[],routers:[],configs:[],backups:[]};
+
+function toast(msg, kind){
+  const t=$('toast'); t.textContent=msg; t.className='toast show '+(kind||'');
+  clearTimeout(t._h); t._h=setTimeout(()=>t.className='toast '+(kind||''),4200);
+}
+async function api(path, method, body){
+  const opt={method:method||'GET',headers:{}};
+  if(body){opt.headers['Content-Type']='application/json';opt.body=JSON.stringify(body);}
+  const r=await fetch(path,opt);
+  const j=await r.json().catch(()=>({ok:false,error:'bad json'}));
+  return j;
+}
+function badge(on){$('statusBadge').innerHTML = on?'<span class="dot ok"></span> онлайн':'<span class="dot err"></span> офлайн';}
+
+async function loadState(){
+  const s=await api('/api/state');
+  if(!s.ok){toast('Не удалось загрузить состояние: '+(s.error||''),'err');return;}
+  STATE=s;
+  // Во время развёртывания списки не перерисовываем, чтобы не сбить выбор пользователя
+  if(!window.BUSY){ renderServers(); renderRouters(); renderConfigs(); renderBackups(); fillSelects(); }
+  badge(true);
+}
+
+function renderServers(){
+  const box=$('serversList'); box.innerHTML='';
+  if(!STATE.servers.length){box.innerHTML='<div class="meta" style="color:var(--muted);font-size:12px">Нет серверов. Добавьте или импортируйте из .env.</div>';return;}
+  STATE.servers.forEach(s=>{
+    const d=document.createElement('div'); d.className='item';
+    d.innerHTML=`<div class="top"><span class="name">${esc(s.name)}</span>
+      <span class="meta">${esc(s.ssh_user)}@${esc(s.ssh_host)}:${s.ssh_port}</span>
+      <span class="dot wait" data-dot="${s.id}"></span></div>
+      <div class="meta">Контейнер: ${esc(s.container)} · UDP ${s.udp_port} · ${esc(s.subnet)}</div>
+      <div class="actions">
+        <button class="sm ghost" onclick="testServer('${s.id}')">Проверить</button>
+        <button class="sm ghost" onclick="deployServer('${s.id}')">🚀 Развернуть VPN</button>
+        <button class="sm ghost" onclick="delServer('${s.id}')">Удалить</button>
+      </div>
+      <pre class="log" id="deploy_${s.id}" style="display:none"></pre>`;
+    box.appendChild(d);
+  });
+}
+function renderRouters(){
+  const box=$('routersList'); box.innerHTML='';
+  if(!STATE.routers.length){box.innerHTML='<div class="meta" style="color:var(--muted);font-size:12px">Нет роутеров.</div>';return;}
+  STATE.routers.forEach(r=>{
+    const d=document.createElement('div'); d.className='item';
+    d.innerHTML=`<div class="top"><span class="name">${esc(r.name)}</span>
+      <span class="meta">${esc(r.ip)} · ${esc(r.user)}</span>
+      <span class="dot wait" data-rdot="${r.id}"></span></div>
+      <div class="meta" data-rinfo="${r.id}"></div>
+      <div class="actions">
+        <button class="sm ghost" onclick="testRouter('${r.id}')">Проверить</button>
+        <button class="sm ghost" onclick="backupRouter('${r.id}')">Бэкап</button>
+        <button class="sm ghost" onclick="delRouter('${r.id}')">Удалить</button>
+      </div>`;
+    box.appendChild(d);
+  });
+}
+function renderConfigs(){
+  const box=$('configsList'); box.innerHTML='';
+  if(!STATE.configs.length){box.innerHTML='<div class="meta" style="color:var(--muted);font-size:12px">Пока нет конфигов.</div>';return;}
+  STATE.configs.forEach(c=>{
+    const d=document.createElement('div'); d.className='item';
+    d.innerHTML=`<div class="top"><span class="name">${esc(c.name)}</span><span class="pill">${fmtSize(c.size)}</span></div>
+      <div class="actions"><a class="link" href="/api/configs/${encodeURIComponent(c.name)}">Скачать .conf</a></div>`;
+    box.appendChild(d);
+  });
+}
+function renderBackups(){
+  const box=$('backupsList'); box.innerHTML='';
+  if(!STATE.backups.length){box.innerHTML='<div class="meta" style="color:var(--muted);font-size:12px">Пока нет бэкапов.</div>';return;}
+  STATE.backups.forEach(c=>{
+    const d=document.createElement('div'); d.className='item';
+    d.innerHTML=`<div class="top"><span class="name">${esc(c.name)}</span><span class="pill">${fmtSize(c.size)}</span></div>
+      <div class="actions"><a class="link" href="/api/backups/${encodeURIComponent(c.name)}">Скачать</a></div>`;
+    box.appendChild(d);
+  });
+}
+function fillSelects(){
+  // ВАЖНО: сохраняем текущий выбор, чтобы автообновление (каждые 15с) не сбрасывало
+  // выбранный пользователем сервер/роутер на первый в списке.
+  const sSel=$('p_server'), rSel=$('p_router');
+  const prevS=sSel.value, prevR=rSel.value;
+  sSel.innerHTML=STATE.servers.map(s=>`<option value="${s.id}">${esc(s.name)} (${esc(s.ssh_host)})</option>`).join('')||'<option value="">— нет —</option>';
+  rSel.innerHTML=STATE.routers.map(r=>`<option value="${r.id}">${esc(r.name)} (${esc(r.ip)})</option>`).join('')||'<option value="">— нет —</option>';
+  if(prevS && [...sSel.options].some(o=>o.value===prevS)) sSel.value=prevS;
+  if(prevR && [...rSel.options].some(o=>o.value===prevR)) rSel.value=prevR;
+}
+
+async function addServer(){
+  const b={name:$('s_name').value.trim(),ssh_host:$('s_host').value.trim(),ssh_port:+$('s_port').value||22,
+    ssh_user:$('s_user').value.trim()||'root',ssh_pass:$('s_pass').value,container:$('s_container').value.trim()||'amnezia-awg',
+    udp_port:+$('s_udp').value||51820,subnet:$('s_subnet').value.trim()||'10.8.1.0/24'};
+  if(!b.ssh_host){toast('Укажите IP сервера','err');return;}
+  const r=await api('/api/servers','POST',b);
+  if(r.ok){toast('Сервер добавлен','ok');$('s_name').value=$('s_host').value=$('s_pass').value='';loadState();}
+  else toast('Ошибка: '+(r.error||''),'err');
+}
+async function importEnv(){
+  const r=await api('/api/import-env','POST',{});
+  if(r.ok){toast('Импортировано из .env','ok');loadState();}else toast('Ошибка: '+(r.error||''),'err');
+}
+async function testServer(id){
+  const dot=document.querySelector(`[data-dot="${id}"]`);
+  const btn=event.target; btn.disabled=true; btn.textContent='...';
+  const r=await api(`/api/servers/${id}/test`,'POST',{});
+  btn.disabled=false; btn.textContent='Проверить';
+  if(r.ok){dot.className='dot ok';toast(`Сервер OK · контейнер: ${r.container}`,'ok');}
+  else{dot.className='dot err';toast('Ошибка сервера: '+(r.error||'см. лог'),'err');}
+}
+async function delServer(id){ if(!confirm('Удалить сервер из списка?'))return; await api('/api/servers/'+id,'DELETE'); loadState(); }
+
+async function deployServer(id){
+  if(!confirm('Развернуть AmneziaWG VPN на этом сервере?\n\nБудут установлены Docker, образ, контейнер и созданы ключи (если их ещё нет).\nСуществующие данные не удаляются.'))return;
+  const log=$('deploy_'+id); log.style.display='block'; log.textContent='Запуск развёртывания… (может занять несколько минут)\n';
+  const btn=event.target; btn.disabled=true; btn.textContent='⏳ Разворачиваю...';
+  window.BUSY=true;
+  let r;
+  try {
+    r=await api('/api/servers/'+id+'/deploy','POST',{force:false});
+  } catch(e){
+    window.BUSY=false;
+    log.textContent+='\n❌ Ошибка запроса: '+e;
+    btn.disabled=false; btn.textContent='🚀 Развернуть VPN'; loadState(); return;
+  }
+  window.BUSY=false;
+  if(r.log) log.textContent=r.log.join('\n');
+  btn.disabled=false; btn.textContent='🚀 Развернуть VPN';
+  if(r.ok){
+    log.textContent += `\n\n✅ СЕРВЕР ГОТОВ\nКонтейнер: ${r.container}\nПорт: ${r.listening?'слушается':'НЕ слушается'}\nПубличный ключ: ${r.server_pubkey}`;
+    toast('VPN развёрнут на сервере','ok'); loadState();
+  } else {
+    log.textContent += `\n\n⚠️ ${r.error||'Требует внимания — см. лог'}`;
+    toast('Развёртывание сервера: '+(r.error||'см. лог'),'err'); loadState();
+  }
+}
+
+async function addRouter(){
+  const b={name:$('r_name').value.trim(),ip:$('r_ip').value.trim(),user:$('r_user').value.trim()||'admin',
+    password:$('r_pass').value,transport:$('r_transport').value,web_port:+$('r_webport').value||80,
+    scheme:$('r_scheme').value,telnet_port:+$('r_telnet').value||23};
+  if(!b.ip){toast('Укажите IP роутера','err');return;}
+  const r=await api('/api/routers','POST',b);
+  if(r.ok){toast('Роутер добавлен','ok');$('r_name').value=$('r_ip').value=$('r_pass').value='';loadState();}
+  else toast('Ошибка: '+(r.error||''),'err');
+}
+async function testRouter(id){
+  const dot=document.querySelector(`[data-rdot="${id}"]`);
+  const info=document.querySelector(`[data-rinfo="${id}"]`);
+  const btn=event.target; btn.disabled=true; btn.textContent='...';
+  const r=await api(`/api/routers/${id}/test`,'POST',{});
+  btn.disabled=false; btn.textContent='Проверить';
+  if(r.ok){
+    if(r.wireguard_ok===false){
+      dot.className='dot err';
+      info.innerHTML=`Прошивка <b>${esc(r.title||'?')}</b> · ${esc(r.model||'')}<br><span style="color:#fca5a5">⚠️ Компонент WireGuard не установлен — подключение невозможно</span>`;
+      toast('Компонент WireGuard не установлен на роутере','err');
+    } else {
+      dot.className='dot ok';
+      info.innerHTML=`Прошивка <b>${esc(r.title||'?')}</b> · ${esc(r.model||'')} · WG: ${esc((r.wireguard_interfaces||[]).join(', ')||'—')}`;
+      toast('Роутер OK · прошивка '+(r.title||'?'),'ok');
+    }
+  }
+  else{dot.className='dot err';toast('Ошибка роутера: '+(r.error||''),'err');}
+}
+async function backupRouter(id){
+  const r=await api('/api/backup','POST',{router_id:id});
+  if(r.ok){toast('Бэкап создан: '+r.backup,'ok');loadState();}else toast('Ошибка: '+(r.error||''),'err');
+}
+async function delRouter(id){ if(!confirm('Удалить роутер из списка?'))return; await api('/api/routers/'+id,'DELETE'); loadState(); }
+
+async function refreshRouterInterfaces(){
+  const rid=$('p_router').value; if(!rid){toast('Сначала добавьте/выберите роутер','err');return;}
+  const r=await api('/api/router-info?router='+encodeURIComponent(rid));
+  if(!r.ok){toast('Не удалось получить данные роутера: '+(r.error||''),'err');return;}
+  // предупреждение об отсутствии компонента WireGuard
+  const warn=$('wgWarn');
+  if(r.wireguard_ok===false){
+    warn.style.display='block';
+    warn.innerHTML=`⚠️ <b>На роутере не установлен компонент WireGuard/AmneziaWG.</b><br>${esc(r.wireguard_reason||'')}`;
+    toast('Внимание: компонент WireGuard не установлен','err');
+  } else {
+    warn.style.display='none'; warn.innerHTML='';
+  }
+  // интерфейсы
+  const sel=$('p_iface'); sel.innerHTML='<option value="">— авто (свободный WireguardN) —</option>';
+  (r.wireguard_interfaces||[]).forEach(n=>{const o=document.createElement('option');o.value=n;o.textContent=n+'';sel.appendChild(o);});
+  const free = (r.wireguard_interfaces||[]).length; 
+  ['Wireguard'+free].forEach(n=>{if(!(r.wireguard_interfaces||[]).includes(n)){const o=document.createElement('option');o.value=n;o.textContent=n+' (новый)';sel.appendChild(o);}});
+  // dns-группы
+  const box=$('dnsGroups'); box.innerHTML='';
+  const groups=r.dns_groups||[];
+  if(!groups.length){box.innerHTML='<span style="color:var(--muted);font-size:12px">DNS-маршруты не обнаружены</span>';}
+  groups.forEach(g=>{
+    const l=document.createElement('label');
+    l.innerHTML=`<input type="checkbox" checked data-grp="${esc(g)}"> <span>${esc(g)}</span>`;
+    box.appendChild(l);
+  });
+  if(r.wireguard_ok!==false) toast('Данные роутера обновлены','ok');
+}
+
+async function provision(){
+  const srv=$('p_server').value, rtr=$('p_router').value;
+  if(!srv||!rtr){toast('Выберите сервер и роутер','err');return;}
+  const groups=[...document.querySelectorAll('#dnsGroups input:checked')].map(x=>x.dataset.grp);
+  const allGroups=[...document.querySelectorAll('#dnsGroups input')].map(x=>x.dataset.grp);
+  const useAuto = allGroups.length===0;
+  const body={server_id:srv,router_id:rtr,iface:$('p_iface').value||null,
+    dns_groups: useAuto?null:groups, dns:$('p_dns').value.trim(), allowed_ips:$('p_allowed').value.trim(), mtu:+$('p_mtu').value||1376};
+  const btn=$('provBtn'); btn.disabled=true; btn.textContent='⏳ Разворачиваю...';
+  window.BUSY=true;  // пауза автообновления — иначе список перерисовывается и сбрасывает выбор
+  const log=$('provLog'); log.style.display='block'; log.textContent='Запуск…\n';
+  const t0=Date.now();
+  let r;
+  try {
+    r=await api('/api/provision','POST',body);
+  } catch(e){
+    window.BUSY=false; btn.disabled=false; btn.textContent='⚡ Развернуть подключение';
+    log.textContent+='\n\n❌ Ошибка запроса: '+e;
+    toast('Ошибка запроса: '+e,'err'); return;
+  }
+  window.BUSY=false; btn.disabled=false; btn.textContent='⚡ Развернуть подключение';
+  if(r.log) log.textContent=r.log.join('\n');
+  if(r.ok){
+    log.textContent += `\n\n✅ ГОТОВО. Интерфейс: ${r.iface}\nКлиентский IP: ${r.client?.ip}\nHandshake: ${r.handshake_ok?'OK':'ещё не подтверждён'}\nКонфиг: ${r.conf_path}`;
+    toast('Подключение развёрнуто: '+(r.iface||''),'ok');
+    loadState();
+  } else {
+    log.textContent += `\n\n❌ ОШИБКА: ${r.error||'см. лог'}`;
+    toast('Ошибка: '+(r.error||''),'err');
+  }
+}
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function fmtSize(n){n=n||0;if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(1)+' MB';}
+
+$('p_router').addEventListener('change', ()=>{ if($('p_router').value) refreshRouterInterfaces(); });
+loadState();
+setInterval(()=>{ loadState(); }, 15000);
+</script>
+</body>
+</html>
