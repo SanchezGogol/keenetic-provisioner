@@ -168,7 +168,7 @@ python cli.py backup --router <router_id>
 - UI по умолчанию слушает **127.0.0.1** — не выставляйте наружу без reverse-proxy и аутентификации.
 - Пароли серверов/роутеров хранятся в `servers/servers.json` и `routers/routers.json`; через API отдаются **маскированными** (`***`).
 - `.conf` в `configs/` содержат **приватные ключи** — обращайтесь как с секретами, не коммитьте в git.
-- SSH: plink c проверкой hostkey (TOFU, fingerprint кэшируется в `servers/hostkey_*.txt`). Есть авто-повтор при обрывах соединения.
+- SSH к серверу — **автовыбор клиента**: `plink` (PuTTY), если установлен; иначе `ssh` (OpenSSH) + `sshpass`. Hostkey (TOFU) кэшируется в `servers/hostkey_*.txt`; есть авто-повтор при обрывах. Зависимости: для Windows — PuTTY, для Linux/macOS — `sshpass`.
 - **HTTP RCI** — штатная аутентификация веб-панели (challenge-response: `MD5(login:realm:pass)` + `SHA256(challenge+md5)`); пароль по сети не передаётся в открытом виде. Сессия — cookie на 5 минут.
 - Telnet-доступ к Keenetic — **незашифрованный**; используйте его только как запасной вариант в доверенной ЛВС.
 

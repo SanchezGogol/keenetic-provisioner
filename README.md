@@ -22,7 +22,7 @@
 
 ## Быстрый старт
 
-Требуется Python 3.8+ (только стандартная библиотека; `plink`/`ssh` для SSH к серверу).
+Требуется Python 3.8+ (только стандартная библиотека). SSH-клиент: PuTTY (`plink`) на Windows, либо OpenSSH `ssh` + `sshpass` на Linux/macOS.
 
 ### Windows
 ```bat

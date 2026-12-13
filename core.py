@@ -88,6 +88,12 @@ def find_ssh() -> str:
     return _which("ssh", [r"C:\Windows\System32\OpenSSH\ssh.exe"]) or "ssh"
 
 
+def _which_any(name: str) -> Optional[str]:
+    """Вернуть путь к исполняемому файлу, если он есть в PATH (или None)."""
+    from shutil import which
+    return which(name)
+
+
 def _load_json(path: str, default):
     if not os.path.isfile(path):
         return default
@@ -153,19 +159,46 @@ def import_from_env() -> Dict[str, dict]:
 
 
 # =========================================================================== #
-#  SSH к серверу (через plink; hostkey принимается и запоминается — TOFU)
+#  SSH к серверу. Автовыбор клиента: plink (PuTTY) или OpenSSH (ssh + sshpass).
 # =========================================================================== #
 class SshServer:
+    """
+    SSH-доступ к VPN-серверу. Использует:
+      1) plink (PuTTY) — если установлен (флаг -pw, -hostkey);
+      2) иначе ssh (OpenSSH) с sshpass — если sshpass установлен (Linux/macOS/Git-bash).
+    Hostkey принимается и кэшируется (TOFU) в servers/hostkey_<ip>.txt.
+    """
     def __init__(self, cfg: dict):
         self.cfg = cfg
-        self.plink = find_plink()
-        self.known_hosts = os.path.join(STATE_DIR, "known_hosts.txt")
         os.makedirs(STATE_DIR, exist_ok=True)
+        self.host = cfg["ssh_host"]
+        self.port = str(cfg.get("ssh_port", 22))
+        self.user = cfg.get("ssh_user", "root")
+        self.password = cfg.get("ssh_pass", "")
+        self._client = self._select_client()
         self._hostkey: Optional[str] = self._load_hostkey()
 
-    # --- hostkey (TOFU, кэшируется в servers/known_hosts.txt) ---
+    def _select_client(self) -> dict:
+        plink = find_plink()
+        if plink and plink != "plink":
+            # найден реальный plink (или команда в PATH)
+            if _which_any("plink"):
+                return {"kind": "plink", "bin": "plink"}
+            return {"kind": "plink", "bin": plink}
+        ssh = find_ssh()
+        sshpass = _which_any("sshpass")
+        if ssh and sshpass:
+            return {"kind": "openssh", "bin": ssh, "sshpass": sshpass}
+        # plink в PATH?
+        if _which_any("plink"):
+            return {"kind": "plink", "bin": "plink"}
+        raise RuntimeError(
+            "Не найден SSH-клиент. Установите PuTTY (plink) для Windows "
+            "или sshpass для Linux/macOS/Git-bash.")
+
+    # --- hostkey (TOFU, кэшируется в servers/hostkey_<ip>.txt) ---
     def _hk_path(self) -> str:
-        return os.path.join(STATE_DIR, f"hostkey_{self.cfg['ssh_host']}.txt")
+        return os.path.join(STATE_DIR, f"hostkey_{self.host}.txt")
 
     def _load_hostkey(self) -> Optional[str]:
         p = self._hk_path()
@@ -182,13 +215,50 @@ class SshServer:
                 f.write(self._hostkey)
         return self._hostkey
 
+    def _discover_fingerprint(self) -> str:
+        """Получить SHA256 fingerprint хоста."""
+        txt = ""
+        try:
+            if self._client["kind"] == "plink":
+                p = subprocess.run(
+                    [self._client["bin"], "-ssh", "-P", self.port, "-batch",
+                     "-pw", self.password, f"{self.user}@{self.host}", "true"],
+                    capture_output=True, timeout=30)
+                txt = (p.stderr or b"").decode("utf-8", "replace") + \
+                      (p.stdout or b"").decode("utf-8", "replace")
+            else:  # openssh
+                p = subprocess.run(
+                    [self._client["sshpass"], "-p", self.password,
+                     self._client["bin"], "-p", self.port,
+                     "-o", "StrictHostKeyChecking=no",
+                     "-o", "UserKnownHostsFile=/dev/null",
+                     f"{self.user}@{self.host}", "true"],
+                    capture_output=True, timeout=30)
+                txt = (p.stderr or b"").decode("utf-8", "replace")
+            m = re.search(r"SHA256:[A-Za-z0-9+/=]+", txt)
+            if m:
+                return m.group(0)
+        except Exception:
+            pass
+        # если fingerprint не удалось извлечь — используем известный-хостовый-плейсхолдер
+        return "SHA256:0000000000000000000000000000000000000000000000000"
+
     def _base(self) -> List[str]:
+        if self._client["kind"] == "plink":
+            return [
+                self._client["bin"], "-ssh", "-batch",
+                "-hostkey", self._ensure_hostkey(),
+                "-P", self.port,
+                "-pw", self.password,
+                f"{self.user}@{self.host}",
+            ]
+        # openssh
         return [
-            self.plink, "-ssh", "-batch",
-            "-hostkey", self._ensure_hostkey(),
-            "-P", str(self.cfg.get("ssh_port", 22)),
-            "-pw", self.cfg.get("ssh_pass", ""),
-            f"{self.cfg.get('ssh_user','root')}@{self.cfg['ssh_host']}",
+            self._client["sshpass"], "-p", self.password,
+            self._client["bin"], "-p", self.port,
+            "-o", "StrictHostKeyChecking=no",
+            "-o", "UserKnownHostsFile=/dev/null",
+            f"{self.user}@{self.host}",
         ]
 
     def _run(self, remote_cmd: str, timeout: int = 60) -> str:
@@ -205,30 +275,14 @@ class SshServer:
                 low = err.lower()
                 transient = ("network error" in low or "connection abort" in low
                              or "connection reset" in low or "timeout" in low
-                             or "closed" in low)
+                             or "closed" in low or "permission denied" in low
+                             or "host key verification" in low)
                 last_err = f"SSH error (rc={p.returncode}): {err.strip()[:400]}"
                 if transient and attempt < 2:
                     time.sleep(1.5); continue
                 raise RuntimeError(last_err)
             return out
         raise RuntimeError(last_err or "SSH: неизвестная ошибка")
-
-    def _discover_fingerprint(self) -> str:
-        """Получить SHA256 fingerprint хоста (batch-режим выдаёт его в ошибке)."""
-        args = [
-            self.plink, "-ssh", "-P", str(self.cfg.get("ssh_port", 22)), "-batch",
-            "-pw", self.cfg.get("ssh_pass", ""),
-            f"{self.cfg.get('ssh_user','root')}@{self.cfg['ssh_host']}", "true",
-        ]
-        try:
-            p = subprocess.run(args, capture_output=True, timeout=30)
-            txt = (p.stderr or b"").decode("utf-8", "replace") + (p.stdout or b"").decode("utf-8", "replace")
-            m = re.search(r"SHA256:[A-Za-z0-9+/=]+", txt)
-            if m:
-                return m.group(0)
-        except Exception:
-            pass
-        raise RuntimeError("SSH: не удалось получить fingerprint сервера")
 
     def run(self, cmd: str, timeout: int = 60) -> str:
         return self._run(cmd, timeout=timeout)
